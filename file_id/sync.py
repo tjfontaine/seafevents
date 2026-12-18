@@ -139,19 +139,22 @@ def apply_plan(conn, repo_id, commit_id, plan):
     lifts = []
     for mv in sorted(moves, key=lambda m: (-depth(m.old), m.old)):
         lifted = store.park_path('moving', store.new_token())
-        store.move_item(conn, repo_id, mv.old, lifted, mv.is_dir)
-        lifts.append((mv.old, lifted, mv))
+        own, moved = store.move_item(conn, repo_id, mv.old, lifted, mv.is_dir)
+        lifts.append((mv.old, lifted, mv, bool(own or moved)))
 
     # 2. park deleted items
     for e in sorted(plan.deletes, key=lambda e: e.path):
-        src = _translate(e.path, [(o, l) for o, l, _ in lifts])
+        src = _translate(e.path, [(o, l) for o, l, _, _ in lifts])
         u = park(e.path, e.is_dir, 'deleted', obj_id=e.obj_id, src=src)
         out_deletes.append(_change('delete', e.path, u, e.is_dir))
 
     # 3. land moved items, shallowest first
-    for old, lifted, mv in sorted(lifts, key=lambda x: (depth(x[2].new), x[2].new)):
-        supersede(mv.new, mv.is_dir)
-        store.move_item(conn, repo_id, lifted, mv.new, mv.is_dir)
+    for old, lifted, mv, had_rows in sorted(lifts, key=lambda x: (depth(x[2].new), x[2].new)):
+        if had_rows:
+            supersede(mv.new, mv.is_dir)
+            store.move_item(conn, repo_id, lifted, mv.new, mv.is_dir)
+        # else: nothing was at the old path; rows already at the new path (moved there by
+        # someone else, e.g. an older seafevents' rename tracking) are this item's rows
 
     # 4. restores: an added item with a tombstone at the same path and the same content
     reattached = set()

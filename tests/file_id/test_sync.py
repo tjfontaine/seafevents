@@ -407,3 +407,19 @@ def test_names_outside_bmp_do_not_break_processing(conn, lib, backend):
         assert uid(conn, '/' + emoji + '.txt') is None
         assert d in [e['uuid'] for e in events(conn) if e['op'] == 'delete']
     assert uid(conn, '/ok.txt')
+
+
+def test_move_already_applied_elsewhere_keeps_uuid(conn, lib, backend):
+    # e.g. upstream's ChangeFilePathHandler (an older seafevents) moved the row first
+    lib.commit({'d': {'a.txt': 'A'}})
+    sync.catch_up(conn, backend, REPO)
+    u = uid(conn, '/d', True)
+    f = uid(conn, '/d/a.txt')
+    store.move_item(conn, REPO, '/d', '/e', True)
+    conn.commit()
+    lib.commit({'e': {'a.txt': 'A'}})
+    sync.catch_up(conn, backend, REPO)
+    assert uid(conn, '/e', True) == u and uid(conn, '/e/a.txt') == f
+    assert not [e for e in events(conn) if e['superseded']]
+    mv = [e for e in events(conn) if e['op'] == 'move']
+    assert mv and mv[0]['uuid'] == u
