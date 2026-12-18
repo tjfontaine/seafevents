@@ -22,3 +22,7 @@ def get_file_history_suffix(config):
         suffix = config.get('FILE HISTORY', 'suffix')
     fh_suffix_list = suffix.strip(',').split(',') if suffix else []
     return fh_suffix_list
+
+# house fork: stable file and folder ids (see README.md, "Stable file ids")
+from .file_id.handler import file_id_enabled, file_id_lookup, file_id_ensure, \
+    file_id_changes, file_id_resolve

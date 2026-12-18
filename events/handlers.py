@@ -24,6 +24,8 @@ from seafevents.events.db import save_file_audit_event, save_file_update_event, 
 from seafevents.app.config import TIME_ZONE
 from seafevents.utils import get_opt_from_conf_or_env
 from .change_file_path import ChangeFilePathHandler
+from seafevents.file_id import models as _file_id_models  # noqa: F401  (creates the tables)
+from seafevents.file_id.handler import FileIdRepoUpdateHandler, file_id_enabled
 from .models import Activity, FileTrash, OrgLastActivityTime
 from seafevents.batch_delete_files_notice.utils import get_deleted_files_count, save_deleted_files_msg
 from seafevents.batch_delete_files_notice.db import get_deleted_files_total_count, save_deleted_files_count
@@ -71,7 +73,8 @@ def RepoUpdateEventHandler(config, session, msg):
             renamed_files, moved_files, renamed_dirs, moved_dirs = differ.diff()
 
             if renamed_files or renamed_dirs or moved_files or moved_dirs:
-                changer = ChangeFilePathHandler(session)
+                # with file ids on, tags_fileuuidmap is kept by FileIdRepoUpdateHandler
+                changer = ChangeFilePathHandler(session, update_uuid_map=not file_id_enabled(config))
                 for r_file in renamed_files:
                     changer.update_db_records(repo_id, r_file.path, r_file.new_path, 0)
                 for r_dir in renamed_dirs:
@@ -1007,6 +1010,8 @@ def PermAuditEventHandler(config, session, msg):
 
 
 def register_handlers(handlers, enable_audit):
+    # file ids first, so ids are current before activities and notifications are written
+    handlers.add_handler('seaf_server.event:repo-update', FileIdRepoUpdateHandler)
     handlers.add_handler('seaf_server.event:repo-update', RepoUpdateEventHandler)
     if enable_audit:
         handlers.add_handler('seaf_server.event:repo-update', FileUpdateEventHandler)

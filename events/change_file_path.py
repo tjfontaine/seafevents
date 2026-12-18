@@ -11,15 +11,17 @@ logger = logging.getLogger(__name__)
 
 
 class ChangeFilePathHandler(object):
-    def __init__(self, session):
+    def __init__(self, session, update_uuid_map=True):
         self.session = session
+        self.update_uuid_map = update_uuid_map
 
     def update_db_records(self, dst_repo_id, path, new_path, is_dir, src_repo_id=None):
         if not dst_repo_id or not path or not new_path:
             logger.warning('Failed to change file uuid map, bad args')
             return
 
-        self.change_file_uuid_map(dst_repo_id, path, new_path, is_dir, src_repo_id)
+        if self.update_uuid_map:
+            self.change_file_uuid_map(dst_repo_id, path, new_path, is_dir, src_repo_id)
         self.change_share_file_path(dst_repo_id, path, new_path, is_dir, src_repo_id)
         self.change_upload_share_file_path(dst_repo_id, path, new_path, is_dir, src_repo_id)
 
