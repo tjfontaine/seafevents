@@ -10,6 +10,9 @@ Pairing rules, in order (see README "Stable file ids" for the contract):
 2. Structure: a deleted folder and an added folder pair when items moved from one to the
    other (most votes first, repeated until nothing changes). This keeps the id of a folder
    that was renamed and edited inside in the same commit.
+   Siblings: if no item kept its content, a deleted and an added folder in the same parent
+   still pair when they are each other's only candidate and either their names differ only
+   in case or at least half of the smaller folder's entry names are shared.
 3. Path: inside a paired folder, an item deleted at a relative path pairs with the item
    added at the same relative path, even if its content changed (move plus edit).
 4. Empty: empty files (and empty folders) pair only when unambiguous: exactly one deleted
@@ -113,6 +116,37 @@ def plan_changes(deleted, added, modified):
                 ud.discard(po)
                 ua.discard(pn)
                 changed = True
+
+    # 2b. sibling folders renamed in place with every child changed
+    if ud and ua:
+        kids_d, kids_a = defaultdict(set), defaultdict(set)
+        for (p_, _) in dels:
+            if parent(p_) in ud:
+                kids_d[parent(p_)].add(base(p_))
+        for (p_, _) in adds:
+            if parent(p_) in ua:
+                kids_a[parent(p_)].add(base(p_))
+
+        def related(d, a):
+            if parent(d) != parent(a):
+                return False
+            if base(d).lower() == base(a).lower():
+                return True
+            cd, ca = kids_d[d], kids_a[a]
+            shared = len(cd & ca)
+            return shared > 0 and 2 * shared >= min(len(cd), len(ca))
+
+        cand_d = {d: [a for a in sorted(ua) if related(d, a)] for d in sorted(ud)}
+        cand_a = defaultdict(list)
+        for d, al in cand_d.items():
+            for a in al:
+                cand_a[a].append(d)
+        for d, al in cand_d.items():
+            if len(al) == 1 and len(cand_a[al[0]]) == 1:
+                pairs[(d, True)] = (al[0], True)
+                used_new.add((al[0], True))
+                ud.discard(d)
+                ua.discard(al[0])
 
     # 3. path pairing inside paired folders
     dirmap = {op: np_ for (op, isd), (np_, _) in pairs.items() if isd}

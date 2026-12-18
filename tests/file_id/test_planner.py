@@ -87,3 +87,30 @@ def test_adds_sorted_parents_first():
     p = _plan({}, {'z': {'a': {'b': '1'}}, 'a.txt': '2'})
     paths = [e.path for e in p.adds]
     assert paths.index('/z') < paths.index('/z/a') < paths.index('/z/a/b')
+
+
+def test_folder_renamed_in_place_while_every_child_changed():
+    # A sync client sends one commit: notes -> Notes, draft.md edited, todo.txt moved out,
+    # empty.txt renamed. No child kept its content, so no structural vote exists.
+    before = {'notes': {'draft.md': 'v1', 'todo.txt': 't', 'empty.txt': ''}}
+    after = {'Notes': {'draft.md': 'v2', 'blank.txt': ''}, 'todo.txt': 't'}
+    p = _plan(before, after)
+    assert ('/notes', '/Notes') in _moves(p)
+    assert ('/notes/todo.txt', '/todo.txt') in _moves(p)
+    assert [e.path for e in p.modifies] == ['/Notes/draft.md']
+    assert p.deletes == [] and p.adds == []
+
+
+def test_unrelated_sibling_folders_do_not_pair_by_name_overlap():
+    # one shared generic name out of many is not evidence of a rename
+    before = {'src': {'README': 'a', 'x.c': 'x', 'y.c': 'y'}, 'k': 'k'}
+    after = {'lib': {'README': 'b', 'p.py': 'p', 'q.py': 'q'}, 'k': 'k'}
+    p = _plan(before, after)
+    assert _moves(p) == []
+
+
+def test_two_candidate_folders_do_not_pair_by_name_overlap():
+    before = {'a': {'f': '1'}, 'b': {'f': '2'}}
+    after = {'c': {'f': '3'}, 'd': {'f': '4'}}
+    p = _plan(before, after)
+    assert _moves(p) == []
