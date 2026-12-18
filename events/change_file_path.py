@@ -70,6 +70,17 @@ class ChangeFilePathHandler(object):
             logger.warning('Failed to change file uuid map for repo %s, path:%s, new_path: %s, %s.' % (repo_id, path, new_path, e))
 
     def _change_file_uuid_map(self, repo_id, path, new_path, is_dir, src_repo_id = None):
+        # Same-library renames and moves go through the file id store: indexed lookups by
+        # the md5 of the exact parent path, exact (case- and accent-sensitive) name checks
+        # in Python, and one UPDATE per descendant folder instead of one per row.
+        if src_repo_id and src_repo_id != repo_id:
+            return self._change_file_uuid_map_cross_repo(repo_id, path, new_path, is_dir, src_repo_id)
+        from seafevents.file_id import store
+        conn = self.session.connection()
+        store.move_item(conn, repo_id, path, new_path, bool(is_dir))
+        self.session.commit()
+
+    def _change_file_uuid_map_cross_repo(self, repo_id, path, new_path, is_dir, src_repo_id):
         old_dir = os.path.split(path)[0]
         old_file = os.path.split(path)[1]
         result = self.session.execute(text('select 1 from tags_fileuuidmap where repo_id=:repo_id and parent_path=:parent_path and filename=:filename and is_dir=:is_dir'),
