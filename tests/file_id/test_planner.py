@@ -48,11 +48,23 @@ def test_identical_files_prefer_same_name():
     assert _moves(p) == [('/a', '/c')]
 
 
-def test_empty_files_never_pair():
-    p = _plan({'a.txt': ''}, {'b.txt': ''})
+def test_single_empty_file_rename_pairs():
+    # all empty files share the zero object id; a one-to-one change is still a rename
+    p = _plan({'a.txt': '', 'k': 'k'}, {'b.txt': '', 'k': 'k'})
+    assert _moves(p) == [('/a.txt', '/b.txt')]
+    p = _plan({'d': {}, 'k': 'k'}, {'e': {}, 'k': 'k'})
+    assert _moves(p) == [('/d', '/e')]
+
+
+def test_ambiguous_empty_files_do_not_pair():
+    p = _plan({'a': '', 'b': ''}, {'c': '', 'd': ''})
     assert p.moves == []
-    assert [e.path for e in p.deletes] == ['/a.txt']
-    assert [e.path for e in p.adds] == ['/b.txt']
+    assert sorted(e.path for e in p.deletes) == ['/a', '/b']
+
+
+def test_empty_files_pair_per_folder_when_unambiguous():
+    p = _plan({'x': {'a': ''}, 'y': {'b': ''}}, {'x': {'a2': ''}, 'y': {'b2': ''}})
+    assert _moves(p) == [('/x/a', '/x/a2'), ('/y/b', '/y/b2')]
 
 
 def test_delete_folder_is_top_most_only():

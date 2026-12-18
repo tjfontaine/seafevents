@@ -6,13 +6,14 @@ Pairing rules, in order (see README "Stable file ids" for the contract):
 
 1. Exact: a deleted and an added item of the same kind with the same non-zero object id
    (same content) are one item that moved. Among several candidates the same name wins,
-   then path order. Empty files and empty folders (object id all zeros) never pair: their
-   content says nothing about where they came from.
+   then path order. Empty files and empty folders (object id all zeros) are left to rule 4.
 2. Structure: a deleted folder and an added folder pair when items moved from one to the
    other (most votes first, repeated until nothing changes). This keeps the id of a folder
    that was renamed and edited inside in the same commit.
 3. Path: inside a paired folder, an item deleted at a relative path pairs with the item
    added at the same relative path, even if its content changed (move plus edit).
+4. Empty: empty files (and empty folders) pair only when unambiguous: exactly one deleted
+   and one added in the whole change, or else exactly one of each in the same folder.
 
 Moves implied by a moved ancestor (same name, parent moved to the new parent) are folded
 into the ancestor's move; only the content change, if any, is kept (as a modify).
@@ -130,7 +131,30 @@ def plan_changes(deleted, added, modified):
             if k[1]:
                 dirmap[k[0]] = m
 
-    # 4. fold implied moves into their ancestors
+    # 4. empty files and folders all share the zero object id: pair them only when the
+    #    pairing is unambiguous (one of each kind in the whole change, or in one folder)
+    for is_dir in (False, True):
+        zd = sorted(k for k, e in dels.items() if k[1] == is_dir and k not in pairs
+                    and e.obj_id == ZERO_OBJ_ID)
+        za = sorted(k for k, e in adds.items() if k[1] == is_dir and k not in used_new
+                    and e.obj_id == ZERO_OBJ_ID)
+        if len(zd) == 1 and len(za) == 1:
+            found = [(zd[0], za[0])]
+        else:
+            byd, bya = defaultdict(list), defaultdict(list)
+            for k in zd:
+                byd[parent(k[0])].append(k)
+            for k in za:
+                bya[parent(k[0])].append(k)
+            found = [(byd[p][0], bya[p][0]) for p in sorted(byd)
+                     if len(byd[p]) == 1 and len(bya.get(p, ())) == 1]
+        for d, a in found:
+            pairs[d] = a
+            used_new.add(a)
+            if is_dir:
+                dirmap[d[0]] = a[0]
+
+    # 5. fold implied moves into their ancestors
     def implied(op, np_):
         po = parent(op)
         return po in dirmap and dirmap[po] == parent(np_) and base(op) == base(np_)
