@@ -53,7 +53,11 @@ def create_engine_from_env(db='seahub'):
     if not (db_name and db_host and db_port and db_user):
         raise RuntimeError('Database configured error')
     
-    db_url = "mysql+pymysql://%s:%s@%s:%s/%s?charset=utf8" % (db_user, quote_plus(db_pwd), db_host, db_port, db_name)
+    # utf8mb4, not utf8 (= utf8mb3): with utf8 the connection itself cannot carry a 4-byte
+    # character, so file history, activities and file ids of names with emoji failed to
+    # insert ("Incorrect string value") even in utf8mb4 tables (house fork; Seahub's
+    # manage.py convert_utf8mb4 converts the tables).
+    db_url = "mysql+pymysql://%s:%s@%s:%s/%s?charset=utf8mb4" % (db_user, quote_plus(db_pwd), db_host, db_port, db_name)
     kwargs = dict(pool_recycle=300, echo=False, echo_pool=False)
 
     engine = create_engine(db_url, **kwargs)
